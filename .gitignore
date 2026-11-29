@@ -1,0 +1,5 @@
+# Local database is rebuilt by main.py (the snapshot in data/snapshot/ is committed)
+data/market.db
+__pycache__/
+*.pyc
+outputs/
