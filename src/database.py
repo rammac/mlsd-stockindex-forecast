@@ -5,13 +5,24 @@ We use SQLite because it ships with Python (no server to install or keep
 running), the whole database is one file, and the data is small (about
 20,000 rows). The full justification belongs to T4 of the report.
 
-Two tables:
+Tables written by acquisition (T3):
   raw_observation : every value exactly as it arrived from the API,
                     one row per (series, date, field). "Long" format, so
                     adding a new series never changes the table layout.
+                    Never modified after it is written.
   ingest_log      : one row per acquisition attempt, so every number in
                     the database can be traced back to when and how it
                     was fetched.
+
+Tables written by validation and cleaning (T4):
+  series_catalog    : provenance, unit, role and valid range of each series,
+                      so the database describes itself.
+  validation_result : one row per check per run (passed or not).
+  data_issue        : one row per flagged value, with the action taken.
+  schema_info       : the schema version the derived tables were built with.
+
+Derived tables (daily_aligned, clean_daily) are rebuilt from the raw
+table on every run, so they are never stale.
 """
 
 import sqlite3
@@ -48,6 +59,57 @@ CREATE TABLE IF NOT EXISTS ingest_log (
 """
 
 
+CREATE_CATALOG_TABLE = """
+CREATE TABLE IF NOT EXISTS series_catalog (
+    series_id    TEXT PRIMARY KEY,
+    source       TEXT NOT NULL,
+    symbol       TEXT NOT NULL,
+    fields       TEXT NOT NULL,     -- comma separated
+    unit         TEXT NOT NULL,
+    valid_low    REAL NOT NULL,
+    valid_high   REAL NOT NULL,
+    role         TEXT NOT NULL
+)
+"""
+
+CREATE_VALIDATION_TABLE = """
+CREATE TABLE IF NOT EXISTS validation_result (
+    run_id       TEXT NOT NULL,
+    check_name   TEXT NOT NULL,
+    layer        TEXT NOT NULL,     -- raw / aligned / clean / snapshot
+    rows_checked INTEGER NOT NULL,
+    rows_failed  INTEGER NOT NULL,
+    severity     TEXT NOT NULL,     -- error / warning / info
+    passed       INTEGER NOT NULL,  -- 1 or 0
+    note         TEXT,
+    checked_at   TEXT NOT NULL,
+    PRIMARY KEY (run_id, check_name)
+)
+"""
+
+CREATE_ISSUE_TABLE = """
+CREATE TABLE IF NOT EXISTS data_issue (
+    run_id      TEXT NOT NULL,
+    check_name  TEXT NOT NULL,
+    series_id   TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    field       TEXT NOT NULL,
+    value       REAL,
+    action      TEXT NOT NULL,      -- kept / nulled / dropped / excluded
+    note        TEXT
+)
+"""
+
+CREATE_SCHEMA_TABLE = """
+CREATE TABLE IF NOT EXISTS schema_info (
+    schema_version INTEGER NOT NULL,
+    updated_at     TEXT NOT NULL
+)
+"""
+
+DERIVED_TABLES = ["daily_aligned", "clean_daily"]
+
+
 def now_utc():
     """Current time as an ISO string, used for audit columns."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -61,6 +123,10 @@ class MarketDatabase:
         self.connection = sqlite3.connect(db_path)
         self.connection.execute(CREATE_RAW_TABLE)
         self.connection.execute(CREATE_LOG_TABLE)
+        self.connection.execute(CREATE_CATALOG_TABLE)
+        self.connection.execute(CREATE_VALIDATION_TABLE)
+        self.connection.execute(CREATE_ISSUE_TABLE)
+        self.connection.execute(CREATE_SCHEMA_TABLE)
         self.connection.commit()
 
     def close(self):
@@ -128,6 +194,67 @@ class MarketDatabase:
         """Store a derived table (e.g. the aligned daily view), replacing it."""
         frame.to_sql(table_name, self.connection, if_exists="replace", index=False)
 
+    def check_schema_version(self, code_version):
+        """
+        If the derived tables were built by an older version of the code,
+        drop them so they are rebuilt. Raw data is always kept.
+        Returns True when tables were dropped.
+        """
+        row = self.connection.execute(
+            "SELECT schema_version FROM schema_info").fetchone()
+        stored_version = row[0] if row else None
+        if stored_version == code_version:
+            return False
+
+        for table in DERIVED_TABLES:
+            self.connection.execute("DROP TABLE IF EXISTS " + table)
+        self.connection.execute("DELETE FROM schema_info")
+        self.connection.execute("INSERT INTO schema_info VALUES (?, ?)",
+                                (code_version, now_utc()))
+        self.connection.commit()
+        return stored_version is not None
+
+    def save_catalog(self, series_list):
+        """Rewrite series_catalog from the list in config.SERIES."""
+        rows = []
+        for series in series_list:
+            low, high = series["valid_range"]
+            rows.append((series["series_id"], series["source"], series["symbol"],
+                         ",".join(series["fields"]), series["unit"],
+                         low, high, series["role"]))
+        self.connection.execute("DELETE FROM series_catalog")
+        self.connection.executemany(
+            "INSERT INTO series_catalog VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        self.connection.commit()
+
+    def save_check_results(self, run_id, results):
+        """Store a list of CheckResult objects (see src/data_validation.py)."""
+        checked_at = now_utc()
+        rows = []
+        for result in results:
+            rows.append((run_id, result.name, result.layer, result.rows_checked,
+                         result.rows_failed, result.severity, int(result.passed),
+                         result.note, checked_at))
+        self.connection.executemany(
+            "INSERT OR REPLACE INTO validation_result VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rows)
+        self.connection.commit()
+
+    def save_issues(self, run_id, issues):
+        """
+        Store a list of DataIssue objects. Issues from an earlier attempt of
+        the same run are replaced, so the table never holds duplicates.
+        """
+        self.connection.execute("DELETE FROM data_issue WHERE run_id = ?", (run_id,))
+        rows = []
+        for issue in issues:
+            value = None if issue.value is None or pd.isna(issue.value) else float(issue.value)
+            rows.append((run_id, issue.check_name, issue.series_id, issue.date,
+                         issue.field, value, issue.action, issue.note))
+        self.connection.executemany(
+            "INSERT INTO data_issue VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        self.connection.commit()
+
     # ------------------------------------------------------------------
     # Reading
     # ------------------------------------------------------------------
@@ -151,6 +278,19 @@ class MarketDatabase:
         wide.index = pd.to_datetime(wide.index)
         wide.columns.name = None
         return wide.sort_index()
+
+    def load_table(self, table_name):
+        """Read a whole derived table back as a DataFrame."""
+        return pd.read_sql_query("SELECT * FROM " + table_name, self.connection)
+
+    def load_all_raw(self):
+        """Every raw row of every series, in long format (for validation)."""
+        query = """
+            SELECT series_id, source, date, field, value
+            FROM raw_observation
+            ORDER BY series_id, date, field
+        """
+        return pd.read_sql_query(query, self.connection)
 
     def load_raw_long(self, series_id):
         """All stored rows for one series in long format (used for snapshots)."""

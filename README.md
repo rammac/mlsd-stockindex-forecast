@@ -6,7 +6,7 @@ Run everything with:
     conda activate daps-sp500
     python main.py
 
-## Layout (data stage, T3)
+## Layout (data stages, T3 and T4)
 
 | File | What it does |
 |---|---|
@@ -17,8 +17,25 @@ Run everything with:
 | `src/acquisition.py` | `DataAcquirer`: cache-first loop (check the DB, fetch only missing dates, fall back to the snapshot) |
 | `src/snapshot.py` | Writes and reads the committed CSV snapshot and checks its SHA-256 checksums |
 | `src/alignment.py` | `build_daily_aligned`: joins all sources onto S&P 500 trading days without look-ahead |
+| `src/data_validation.py` | T4 checks V1-V13 (schema, duplicates, calendar, ranges, OHLC order, missing values, staleness, outliers, ^GSPC vs SPY, snapshot checksums). Stops the run on any error-level failure |
+| `src/cleaning.py` | `build_clean_daily`: the model-ready table `clean_daily` (fixed rules only, every change logged in `data_issue`) |
+| `src/eda_plots.py` | T4 figures saved to `outputs/figures/` |
 | `data/snapshot/` | Frozen copy of the raw data plus `checksums.json` (committed) |
 | `data/market.db` | Local database, rebuilt by `main.py` (not committed) |
+| `outputs/` | `validation_report.csv` and figures, rebuilt by `main.py` (not committed) |
+
+## Database tables
+
+| Table | One row per | Written by |
+|---|---|---|
+| `raw_observation` | series x date x field, exactly as the API sent it (never modified) | acquisition |
+| `ingest_log` | acquisition attempt | acquisition |
+| `series_catalog` | series: source, unit, valid range, role | `main.py` from `config.SERIES` |
+| `daily_aligned` | trading day, all sources joined without look-ahead | alignment |
+| `validation_result` | check per run | validation |
+| `data_issue` | flagged value, with the action taken (kept / dropped / excluded) | validation |
+| `clean_daily` | trading day, model inputs only, no empty cells | cleaning |
+| `schema_info` | schema version of the derived tables | `main.py` |
 
 ## Data
 
