@@ -6,3 +6,4 @@ dependencies:
   - numpy=2.1
   - pandas=2.2
   - requests=2.32
+  - matplotlib=3.9

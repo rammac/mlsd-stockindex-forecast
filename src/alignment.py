@@ -23,9 +23,11 @@ import logging
 
 import pandas as pd
 
+import config
+
 log = logging.getLogger(__name__)
 
-MAX_STALE_DAYS = 4   # covers a long weekend plus one holiday
+MAX_STALE_DAYS = config.MAX_STALE_DAYS   # covers a long weekend plus one holiday
 
 
 def attach(calendar, other, column_map, same_day_allowed):
