@@ -10,7 +10,10 @@ Stages implemented so far:
     3. Validation of raw and aligned data                  -> src/data_validation.py
     4. Cleaning into the model-ready daily table           -> src/cleaning.py
     5. Exploration plots                                   -> src/eda_plots.py
-Later stages (features, training, evaluation) will be added here.
+    6. Features and labels (feature_daily)                 -> src/features.py
+    7. Walk-forward folds and per-fold datasets            -> src/splits.py, src/dataset.py
+       plus T5 plots                                       -> src/dataset_plots.py
+Later stages (training, evaluation) will be added here.
 """
 
 import argparse
@@ -27,7 +30,11 @@ from src.acquisition import DataAcquirer
 from src.alignment import build_daily_aligned
 from src.cleaning import build_clean_daily
 from src.database import MarketDatabase
+from src.dataset import build_all_fold_datasets
+from src.dataset_plots import make_dataset_plots
 from src.eda_plots import make_all_plots
+from src.features import build_feature_daily
+from src.splits import check_no_overlap, fold_summary, make_walk_forward_folds
 
 SEED = 42
 
@@ -105,6 +112,23 @@ def main():
 
         # Stage 5: exploration plots
         make_all_plots(raw, aligned, issues)
+
+        # Stage 6: features and labels (T5). Nothing fitted, same for every fold.
+        feature_daily = build_feature_daily(clean)
+        database.save_table("feature_daily", feature_daily)
+
+        # Stage 7: walk-forward folds, then per-fold scaling and windows (T5).
+        folds = make_walk_forward_folds(feature_daily["date"])
+        check_no_overlap(folds)
+        splits = fold_summary(folds, feature_daily)
+        database.save_table("fold_split", splits)
+        splits.to_csv(os.path.join(config.OUTPUT_DIR, "dataset_summary.csv"), index=False)
+
+        logging.info("Building per-fold datasets")
+        fold_datasets, scaler_params = build_all_fold_datasets(feature_daily, folds)
+        database.save_table("scaler_params", scaler_params)
+        make_dataset_plots(feature_daily, clean, folds, fold_datasets)
+        # fold_datasets is what the training stage (T8) will use.
     finally:
         database.close()
 

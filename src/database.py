@@ -21,8 +21,17 @@ Tables written by validation and cleaning (T4):
   data_issue        : one row per flagged value, with the action taken.
   schema_info       : the schema version the derived tables were built with.
 
-Derived tables (daily_aligned, clean_daily) are rebuilt from the raw
-table on every run, so they are never stale.
+Tables written by dataset assembly (T5):
+  feature_daily   : one row per trading day: the 9 unscaled features, the
+                    volatility sigma, the forward return and the label.
+                    Nothing in it is fitted, so it is the same for every fold.
+  fold_split      : one row per fold and split (train / validation / test):
+                    dates, number of data points, class shares, purge, embargo.
+  scaler_params   : one row per fold and feature: the median and IQR
+                    (Interquartile Range) fitted on that fold's training rows.
+
+Derived tables (daily_aligned, clean_daily and the T5 tables) are rebuilt
+from the raw table on every run, so they are never stale.
 """
 
 import sqlite3
@@ -107,7 +116,8 @@ CREATE TABLE IF NOT EXISTS schema_info (
 )
 """
 
-DERIVED_TABLES = ["daily_aligned", "clean_daily"]
+DERIVED_TABLES = ["daily_aligned", "clean_daily",
+                  "feature_daily", "fold_split", "scaler_params"]
 
 
 def now_utc():

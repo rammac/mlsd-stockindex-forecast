@@ -70,7 +70,7 @@ SERIES = [
 # Validation and cleaning rules (T4). All fixed constants chosen from domain
 # knowledge, never computed from the data.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 2               # bump when a derived table changes shape
+SCHEMA_VERSION = 3               # bump when a derived table changes shape (3: T5 tables)
 
 # Expected NYSE trading days per year (2025 includes the 9 Jan closure
 # for President Carter's funeral).
@@ -79,6 +79,58 @@ NYSE_DAYS_PER_YEAR = {2020: 253, 2021: 252, 2022: 251, 2023: 250, 2024: 252, 202
 MAX_STALE_DAYS = 4               # longest a carried value may be (long weekend + holiday)
 MAX_RETURN_MISMATCH = 0.015      # ^GSPC vs SPY daily log-return gap that counts as suspicious
 OUTLIER_ROBUST_Z = 5.0           # robust z-score above which a return is reported (not altered)
+
+# ---------------------------------------------------------------------------
+# Dataset assembly and sampling (T5). Design and justification:
+# design doc T5, decisions D1-D6. Every value here is a fixed constant chosen
+# before looking at test data, so none of them can leak test information.
+# ---------------------------------------------------------------------------
+
+# Features: the 9 model inputs, in the column order the model sees them.
+FEATURE_COLUMNS = [
+    "ret_1d",            # 1-day log return of the S&P 500 close
+    "ret_5d",            # 5-day log return of the S&P 500 close
+    "log_vol_20",        # log of the 20-day EWMA volatility of daily returns
+    "log_range",         # log of the intraday high-low range
+    "gap",               # overnight gap: log(open today / close yesterday)
+    "log_vix",           # log of the VIX level
+    "dlog_vix",          # 1-day change in log VIX
+    "d_dgs10",           # 1-day change in the 10-year Treasury yield (percentage points)
+    "log_volume_ratio",  # log(SPY volume / its 20-day EWMA)
+]
+
+# EWMA = Exponentially Weighted Moving Average. A span of 20 days gives a
+# smoothing factor alpha = 2 / (20 + 1), about 0.095: today's value gets 9.5%
+# of the weight and the weights halve roughly every 7 trading days.
+EWMA_SPAN = 20
+
+# The first rows are only used to let the EWMA values settle. They never
+# appear inside a model input window.
+WARMUP_DAYS = 20
+
+# Data point (D3): a window of the last 20 trading days x 9 features.
+WINDOW_LENGTH = 20
+
+# Label (D1, D2). Decide after the close of day t, trade at the next open:
+# the label describes the return from open(t+1) to open(t+2).
+# Buy if that return > +LABEL_K * sigma_t, Sell if < -LABEL_K * sigma_t,
+# Hold otherwise. sigma_t is the 20-day EWMA volatility known at day t.
+LABEL_K = 0.4
+LABEL_HORIZON_DAYS = 2           # the label reaches 2 trading days ahead (open of t+2)
+CLASS_NAMES = ["Sell", "Hold", "Buy"]   # class index 0, 1, 2
+
+# Walk-forward splits (D4): expanding training window, one test year per fold.
+TEST_YEARS = [2022, 2023, 2024, 2025]
+VALIDATION_DAYS = 126            # about half a trading year, just before each test year
+PURGE_DAYS = LABEL_HORIZON_DAYS  # last label of a block must end before the next block
+EMBARGO_DAYS = 5                 # extra week of gap: volatility clusters across boundaries
+
+# Scaling (D5): robust scaling, (x - median) / IQR, fitted on each fold's
+# training rows only. IQR = Interquartile Range (75th minus 25th percentile).
+CLIP_LIMIT = 5.0                 # scaled values are clipped to [-5, +5]
+
+# Mini-batches (D6), used by the training loop in T8.
+BATCH_SIZE = 64
 
 # ---------------------------------------------------------------------------
 # Network behaviour
