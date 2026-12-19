@@ -6,7 +6,7 @@ Run everything with:
     conda activate daps-sp500
     python main.py
 
-## Layout (data stages T3 and T4, dataset T5)
+## Layout (data stages T3 and T4, dataset T5, evaluation T6)
 
 | File | What it does |
 |---|---|
@@ -24,9 +24,15 @@ Run everything with:
 | `src/splits.py` | `make_walk_forward_folds`: 4 expanding folds (test 2022-2025), 126-day validation, 2-day purge + 5-day embargo; `check_no_overlap` stops the run if a label crosses a boundary |
 | `src/dataset.py` | `RobustScaler` (median / IQR, fitted per fold on training rows, clip at ±5), 20 x 9 windows, class weights, seeded mini-batches. Model-agnostic: feeds the LSTM and the transformer ablation |
 | `src/dataset_plots.py` | T5 figures: fold timeline, label balance by year, example windows |
+| `src/backtest.py` | Actions to positions (target: Buy +1 / Hold 0 / Sell -1; or long-only), daily returns after costs, Sharpe ratio, drawdown, turnover |
+| `src/metrics.py` | Label metrics: confusion matrix, macro-F1, balanced accuracy, per-class recall, log loss |
+| `src/baselines.py` | Buy-and-hold, momentum, always-Hold, random (seeded) and the oracle (true label, upper bound) |
+| `src/significance.py` | Paired sign-flip permutation test and moving-block bootstrap interval (NumPy only, seeded) |
+| `src/evaluation.py` | Runs any policy through the backtest and metrics per test year and pooled; sanity checks on the baselines. The model (T8) is scored by the same code |
+| `src/policy_plots.py` | T6 figures: decision timeline and the utility that defines the label |
 | `data/snapshot/` | Frozen copy of the raw data plus `checksums.json` (committed) |
 | `data/market.db` | Local database, rebuilt by `main.py` (not committed) |
-| `outputs/` | `validation_report.csv`, `dataset_summary.csv` and figures, rebuilt by `main.py` (not committed) |
+| `outputs/` | `validation_report.csv`, `dataset_summary.csv`, `baselines_by_year.csv`, `baselines_pooled.csv` and figures, rebuilt by `main.py` (not committed) |
 
 ## Database tables
 
@@ -42,9 +48,10 @@ Run everything with:
 | `feature_daily` | trading day: 9 unscaled features, sigma, forward return, label | features |
 | `fold_split` | fold x split: dates, count, class shares, purge, embargo | splits |
 | `scaler_params` | fold x feature: median and IQR fitted on that fold's training rows | dataset |
+| `baseline_result` | baseline x position rule x cost x test year: trading and label metrics | evaluation |
 | `schema_info` | schema version of the derived tables | `main.py` |
 
-Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory.
+Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall.
 
 ## Data
 
