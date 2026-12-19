@@ -13,7 +13,11 @@ Stages implemented so far:
     6. Features and labels (feature_daily)                 -> src/features.py
     7. Walk-forward folds and per-fold datasets            -> src/splits.py, src/dataset.py
        plus T5 plots                                       -> src/dataset_plots.py
-Later stages (training, evaluation) will be added here.
+    8. Baselines through the backtest and label metrics    -> src/baselines.py, src/backtest.py,
+       (evaluation harness that T8 reuses for the model)      src/metrics.py, src/significance.py,
+                                                              src/evaluation.py
+       plus T6 plots                                       -> src/policy_plots.py
+Later stages (model training) will be added here.
 """
 
 import argparse
@@ -25,7 +29,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 import config
-from src import data_validation, snapshot
+from src import data_validation, evaluation, snapshot
 from src.acquisition import DataAcquirer
 from src.alignment import build_daily_aligned
 from src.cleaning import build_clean_daily
@@ -34,6 +38,7 @@ from src.dataset import build_all_fold_datasets
 from src.dataset_plots import make_dataset_plots
 from src.eda_plots import make_all_plots
 from src.features import build_feature_daily
+from src.policy_plots import make_policy_plots
 from src.splits import check_no_overlap, fold_summary, make_walk_forward_folds
 
 SEED = 42
@@ -129,6 +134,17 @@ def main():
         database.save_table("scaler_params", scaler_params)
         make_dataset_plots(feature_daily, clean, folds, fold_datasets)
         # fold_datasets is what the training stage (T8) will use.
+
+        # Stage 8: baselines through the backtest and the label metrics (T6).
+        logging.info("Evaluating baselines on the test years")
+        by_year, daily_returns = evaluation.evaluate_baselines(feature_daily, folds)
+        evaluation.check_baseline_sanity(by_year)
+        evaluation.log_headline(by_year)
+        database.save_table("baseline_result", by_year)
+        by_year.to_csv(os.path.join(config.OUTPUT_DIR, "baselines_by_year.csv"), index=False)
+        pooled = evaluation.pool_baselines(daily_returns, config.COST_BPS)
+        pooled.to_csv(os.path.join(config.OUTPUT_DIR, "baselines_pooled.csv"), index=False)
+        make_policy_plots()
     finally:
         database.close()
 

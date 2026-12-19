@@ -70,7 +70,7 @@ SERIES = [
 # Validation and cleaning rules (T4). All fixed constants chosen from domain
 # knowledge, never computed from the data.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 3               # bump when a derived table changes shape (3: T5 tables)
+SCHEMA_VERSION = 4               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result)
 
 # Expected NYSE trading days per year (2025 includes the 9 Jan closure
 # for President Carter's funeral).
@@ -131,6 +131,25 @@ CLIP_LIMIT = 5.0                 # scaled values are clipped to [-5, +5]
 
 # Mini-batches (D6), used by the training loop in T8.
 BATCH_SIZE = 64
+
+# ---------------------------------------------------------------------------
+# Evaluation and backtest (T6)
+# ---------------------------------------------------------------------------
+# Seeds for every seeded run (model training in T8, the random baseline now).
+SEEDS = [0, 1, 2, 3, 4]
+
+# Backtest (D3): trade ^GSPC open -> open, the same return as the label.
+# Cost in basis points (1 bp = 0.01%) per unit of position change:
+# flat -> long = 2 bp, long -> short = 4 bp. Cash earns 0%.
+COST_BPS = 2.0                          # headline cost
+COST_SENSITIVITY_BPS = [0.0, 2.0, 5.0, 10.0]
+TRADING_DAYS_PER_YEAR = 252             # used to annualise returns and the Sharpe ratio
+
+# Significance (D6). Moving-block bootstrap: resample blocks of 10 consecutive
+# test days (about two weeks) so volatility clusters stay together.
+BOOTSTRAP_BLOCK_DAYS = 10
+BOOTSTRAP_RESAMPLES = 2000
+PERMUTATIONS = 10000                    # sign flips in the paired permutation test
 
 # ---------------------------------------------------------------------------
 # Network behaviour
