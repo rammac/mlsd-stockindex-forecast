@@ -6,7 +6,7 @@ Run everything with:
     conda activate daps-sp500
     python main.py
 
-## Layout (data stages T3 and T4, dataset T5, evaluation T6)
+## Layout (data stages T3 and T4, dataset T5, evaluation T6, feature analysis T7)
 
 | File | What it does |
 |---|---|
@@ -30,9 +30,11 @@ Run everything with:
 | `src/significance.py` | Paired sign-flip permutation test and moving-block bootstrap interval (NumPy only, seeded) |
 | `src/evaluation.py` | Runs any policy through the backtest and metrics per test year and pooled; sanity checks on the baselines. The model (T8) is scored by the same code |
 | `src/policy_plots.py` | T6 figures: decision timeline and the utility that defines the label |
+| `src/feature_analysis.py` | T7 Part A, on each fold's training rows only: Spearman correlation matrix, eigenvalues and effective dimension, VIF, mutual information with the label (permutation p-value, seeded) |
+| `src/feature_plots.py` | T7 figures: correlation heatmap by feature group, eigenvalue spectrum, label relevance |
 | `data/snapshot/` | Frozen copy of the raw data plus `checksums.json` (committed) |
 | `data/market.db` | Local database, rebuilt by `main.py` (not committed) |
-| `outputs/` | `validation_report.csv`, `dataset_summary.csv`, `baselines_by_year.csv`, `baselines_pooled.csv` and figures, rebuilt by `main.py` (not committed) |
+| `outputs/` | `validation_report.csv`, `dataset_summary.csv`, `baselines_by_year.csv`, `baselines_pooled.csv`, `feature_relevance.csv` and figures, rebuilt by `main.py` (not committed) |
 
 ## Database tables
 
@@ -49,9 +51,12 @@ Run everything with:
 | `fold_split` | fold x split: dates, count, class shares, purge, embargo | splits |
 | `scaler_params` | fold x feature: median and IQR fitted on that fold's training rows | dataset |
 | `baseline_result` | baseline x position rule x cost x test year: trading and label metrics | evaluation |
+| `feature_correlation` | fold x feature pair: Spearman rank correlation on training rows | feature analysis |
+| `feature_eigen` | fold x principal component: eigenvalue and cumulative share | feature analysis |
+| `feature_relevance` | fold x feature: group, VIF, rank correlation with the scaled forward return, mutual information and p-value | feature analysis |
 | `schema_info` | schema version of the derived tables | `main.py` |
 
-Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall.
+Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall, VIF = Variance Inflation Factor.
 
 ## Data
 

@@ -70,7 +70,7 @@ SERIES = [
 # Validation and cleaning rules (T4). All fixed constants chosen from domain
 # knowledge, never computed from the data.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 4               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result)
+SCHEMA_VERSION = 5               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result, 5: T7 feature tables)
 
 # Expected NYSE trading days per year (2025 includes the 9 Jan closure
 # for President Carter's funeral).
@@ -98,6 +98,18 @@ FEATURE_COLUMNS = [
     "d_dgs10",           # 1-day change in the 10-year Treasury yield (percentage points)
     "log_volume_ratio",  # log(SPY volume / its 20-day EWMA)
 ]
+
+# Feature groups (T7). Features that move together (see the T7 correlation
+# analysis on training rows) are grouped, so importance is measured for the
+# group as a whole: permuting one feature of a correlated pair understates it
+# because its partner still carries the same information.
+FEATURE_GROUPS = {
+    "price action": ["ret_1d", "ret_5d", "gap"],
+    "realised volatility": ["log_vol_20", "log_range"],
+    "implied volatility (VIX)": ["log_vix", "dlog_vix"],
+    "rates": ["d_dgs10"],
+    "liquidity": ["log_volume_ratio"],
+}
 
 # EWMA = Exponentially Weighted Moving Average. A span of 20 days gives a
 # smoothing factor alpha = 2 / (20 + 1), about 0.095: today's value gets 9.5%

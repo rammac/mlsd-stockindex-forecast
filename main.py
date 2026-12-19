@@ -13,6 +13,8 @@ Stages implemented so far:
     6. Features and labels (feature_daily)                 -> src/features.py
     7. Walk-forward folds and per-fold datasets            -> src/splits.py, src/dataset.py
        plus T5 plots                                       -> src/dataset_plots.py
+   7b. Feature analysis on training rows (T7, Part A)      -> src/feature_analysis.py
+       plus T7 plots                                       -> src/feature_plots.py
     8. Baselines through the backtest and label metrics    -> src/baselines.py, src/backtest.py,
        (evaluation harness that T8 reuses for the model)      src/metrics.py, src/significance.py,
                                                               src/evaluation.py
@@ -37,6 +39,8 @@ from src.database import MarketDatabase
 from src.dataset import build_all_fold_datasets
 from src.dataset_plots import make_dataset_plots
 from src.eda_plots import make_all_plots
+from src.feature_analysis import run_feature_analysis
+from src.feature_plots import make_feature_plots
 from src.features import build_feature_daily
 from src.policy_plots import make_policy_plots
 from src.splits import check_no_overlap, fold_summary, make_walk_forward_folds
@@ -134,6 +138,15 @@ def main():
         database.save_table("scaler_params", scaler_params)
         make_dataset_plots(feature_daily, clean, folds, fold_datasets)
         # fold_datasets is what the training stage (T8) will use.
+
+        # Stage 7b: feature analysis (T7, Part A). Training rows only.
+        logging.info("Feature analysis on each fold's training rows")
+        correlation, eigen, relevance = run_feature_analysis(feature_daily, folds)
+        database.save_table("feature_correlation", correlation)
+        database.save_table("feature_eigen", eigen)
+        database.save_table("feature_relevance", relevance)
+        relevance.to_csv(os.path.join(config.OUTPUT_DIR, "feature_relevance.csv"), index=False)
+        make_feature_plots(correlation, eigen, relevance)
 
         # Stage 8: baselines through the backtest and the label metrics (T6).
         logging.info("Evaluating baselines on the test years")

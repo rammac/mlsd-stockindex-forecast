@@ -30,6 +30,13 @@ Tables written by dataset assembly (T5):
   scaler_params   : one row per fold and feature: the median and IQR
                     (Interquartile Range) fitted on that fold's training rows.
 
+Tables written by feature analysis (T7, Part A), from training rows only:
+  feature_correlation : fold, feature pair, Spearman rank correlation.
+  feature_eigen       : fold, principal component, eigenvalue, cumulative share.
+  feature_relevance   : fold, feature: VIF (Variance Inflation Factor), rank
+                        correlation with the scaled forward return, mutual
+                        information with the label and its permutation p-value.
+
 Derived tables (daily_aligned, clean_daily and the T5 tables) are rebuilt
 from the raw table on every run, so they are never stale.
 """
@@ -117,7 +124,8 @@ CREATE TABLE IF NOT EXISTS schema_info (
 """
 
 DERIVED_TABLES = ["daily_aligned", "clean_daily",
-                  "feature_daily", "fold_split", "scaler_params"]
+                  "feature_daily", "fold_split", "scaler_params",
+                  "feature_correlation", "feature_eigen", "feature_relevance"]
 
 
 def now_utc():
