@@ -125,7 +125,11 @@ CREATE TABLE IF NOT EXISTS schema_info (
 
 DERIVED_TABLES = ["daily_aligned", "clean_daily",
                   "feature_daily", "fold_split", "scaler_params",
-                  "feature_correlation", "feature_eigen", "feature_relevance"]
+                  "feature_correlation", "feature_eigen", "feature_relevance",
+                  "baseline_result", "training_run", "training_curve", "model_result",
+                  "model_significance", "model_prediction", "streaming_check",
+                  "feature_importance", "representation_stats", "representation_probe",
+                  "group_ablation", "label_k_sensitivity"]
 
 
 def now_utc():
@@ -296,6 +300,13 @@ class MarketDatabase:
         wide.index = pd.to_datetime(wide.index)
         wide.columns.name = None
         return wide.sort_index()
+
+    def has_table(self, table_name):
+        """True if the table exists (the --ablation tables only exist after an ablation run)."""
+        row = self.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,)).fetchone()
+        return row is not None
 
     def load_table(self, table_name):
         """Read a whole derived table back as a DataFrame."""

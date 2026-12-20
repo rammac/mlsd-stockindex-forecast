@@ -89,17 +89,21 @@ def evaluate_baselines(feature_daily, folds):
     return pd.DataFrame(rows), daily_returns
 
 
-def pool_baselines(daily_returns, cost_bps):
+def pool_baselines(daily_returns, cost_bps, names=None):
     """
     Pooled results over all test days at one cost, with the moving-block
     bootstrap interval of (strategy - buy-and-hold) daily returns.
     Buy-and-hold under the target rule is the benchmark.
     For a seeded baseline every column is the mean over its seeds (the
     interval bounds too), which is a summary, not a single bootstrap interval.
+    `names` defaults to the baselines; T8 passes the model names to pool the
+    trained models with exactly the same code.
     """
+    if names is None:
+        names = list(BASELINES)
     benchmark = daily_returns[("buy_and_hold", "target", cost_bps, 0)]
     rows = []
-    for name in BASELINES:
+    for name in names:
         for rule in POSITION_RULES:
             keys = [key for key in daily_returns
                     if key[0] == name and key[1] == rule and key[2] == cost_bps]

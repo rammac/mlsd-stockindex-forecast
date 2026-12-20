@@ -7,3 +7,4 @@ dependencies:
   - pandas=2.2
   - requests=2.32
   - matplotlib=3.9
+  - pytorch=2.5=cpu*      # CPU-only PyTorch build from conda-forge, for training (T8)

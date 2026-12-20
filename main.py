@@ -1,7 +1,9 @@
 """
 Single entry point for the whole pipeline.
 
-    python main.py                    run everything
+    python main.py                    run everything (about 6 minutes on one CPU core)
+    python main.py --ablation         also run the retraining studies (about 10 more minutes):
+                                      T7 group ablation and the label k sensitivity
     python main.py --refresh-snapshot also rewrite the committed snapshot
 
 Stages implemented so far:
@@ -19,19 +21,26 @@ Stages implemented so far:
        (evaluation harness that T8 reuses for the model)      src/metrics.py, src/significance.py,
                                                               src/evaluation.py
        plus T6 plots                                       -> src/policy_plots.py
-Later stages (model training) will be added here.
+    9. Training of the LSTM, the transformer ablation and   -> src/models.py, src/training.py,
+       the logistic baseline (4 folds x 5 seeds), scored       src/model_evaluation.py
+       on the test years by the T6 harness, significance
+   10. Feature impact and learned representation (T7,      -> src/feature_impact.py,
+       Parts B and C); --ablation retraining studies          src/representation.py
+       plus T8 and T7 plots                                -> src/model_plots.py
 """
 
 import argparse
 import logging
 import os
 import random
+import time
 from datetime import datetime, timezone
 
 import numpy as np
+import torch
 
 import config
-from src import data_validation, evaluation, snapshot
+from src import data_validation, evaluation, feature_impact, model_evaluation, snapshot
 from src.acquisition import DataAcquirer
 from src.alignment import build_daily_aligned
 from src.cleaning import build_clean_daily
@@ -42,16 +51,23 @@ from src.eda_plots import make_all_plots
 from src.feature_analysis import run_feature_analysis
 from src.feature_plots import make_feature_plots
 from src.features import build_feature_daily
+from src.model_plots import make_model_plots
 from src.policy_plots import make_policy_plots
+from src.representation import run_representation
 from src.splits import check_no_overlap, fold_summary, make_walk_forward_folds
+from src.training import check_determinism, set_torch_determinism
 
 SEED = 42
 
 
 def set_seeds(seed):
-    """Fix every random number generator we use, for reproducibility."""
+    """
+    Fix every random number generator we use, for reproducibility.
+    Each training run also sets its own seed (src/training.py).
+    """
     random.seed(seed)
     np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
 def setup_logging():
@@ -64,6 +80,9 @@ def parse_arguments():
     parser = argparse.ArgumentParser(description="DAPS S&P 500 trading pipeline")
     parser.add_argument("--refresh-snapshot", action="store_true",
                         help="rewrite data/snapshot/ from the database (maintainer only)")
+    parser.add_argument("--ablation", action="store_true",
+                        help="also retrain for the T7 group ablation and the label k "
+                             "sensitivity (about 10 more minutes)")
     return parser.parse_args()
 
 
@@ -71,6 +90,7 @@ def main():
     arguments = parse_arguments()
     setup_logging()
     set_seeds(SEED)
+    set_torch_determinism()
 
     os.makedirs(config.DATA_DIR, exist_ok=True)
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
@@ -158,6 +178,64 @@ def main():
         pooled = evaluation.pool_baselines(daily_returns, config.COST_BPS)
         pooled.to_csv(os.path.join(config.OUTPUT_DIR, "baselines_pooled.csv"), index=False)
         make_policy_plots()
+
+        # Stage 9: train the models and score them on the test years (T8).
+        logging.info("Training: %s x %d folds x %d seeds (one CPU thread, 15-minute cap per run)",
+                     ", ".join(config.MODEL_NAMES), len(fold_datasets), len(config.SEEDS))
+        check_determinism(fold_datasets[0])
+        training_start = time.perf_counter()
+        results, runs, curves = model_evaluation.train_all_models(
+            fold_datasets, config.MODEL_NAMES, config.SEEDS)
+        logging.info("All training finished in %.1f minutes (brief limit: 15 minutes per run)",
+                     (time.perf_counter() - training_start) / 60)
+        model_evaluation.save_models(results)
+        database.save_table("training_run", runs)
+        database.save_table("training_curve", curves)
+
+        logging.info("Scoring the models on the test years")
+        model_by_year, run_scores, model_daily, predictions = model_evaluation.score_models(
+            results, fold_datasets, config.MODEL_NAMES, config.SEEDS)
+        database.save_table("model_result", model_by_year)
+        database.save_table("model_prediction", predictions)
+        model_by_year.to_csv(os.path.join(config.OUTPUT_DIR, "models_by_year.csv"), index=False)
+        all_daily = dict(daily_returns)
+        all_daily.update(model_daily)
+        model_pooled = evaluation.pool_baselines(all_daily, config.COST_BPS, names=config.MODEL_NAMES)
+        model_pooled.to_csv(os.path.join(config.OUTPUT_DIR, "models_pooled.csv"), index=False)
+        model_evaluation.log_model_headline(model_pooled, run_scores, config.MODEL_NAMES)
+
+        tests = model_evaluation.significance_table(run_scores, by_year, config.MODEL_NAMES)
+        database.save_table("model_significance", tests)
+        tests.to_csv(os.path.join(config.OUTPUT_DIR, "model_significance.csv"), index=False)
+        streaming = model_evaluation.streaming_table(results, fold_datasets, config.SEEDS)
+        database.save_table("streaming_check", streaming)
+
+        # Stage 10: what drives the predictions (T7 Parts B and C).
+        logging.info("Feature impact (permutation and occlusion, LSTM)")
+        importance = feature_impact.run_feature_impact(results, fold_datasets, config.SEEDS)
+        database.save_table("feature_importance", importance)
+        logging.info("Learned representation (LSTM last hidden state)")
+        stats, probes, projection = run_representation(results, fold_datasets, config.SEEDS)
+        database.save_table("representation_stats", stats)
+        database.save_table("representation_probe", probes)
+
+        if arguments.ablation:
+            logging.info("Ablation: retraining the LSTM without each feature group (%d seeds)",
+                         len(config.ABLATION_SEEDS))
+            ablation, decisions = feature_impact.run_group_ablation(fold_datasets, results)
+            database.save_table("group_ablation", ablation)
+            decisions.to_csv(os.path.join(config.OUTPUT_DIR, "group_ablation_rule.csv"), index=False)
+            logging.info("Label k sensitivity: retraining with k = %s",
+                         ", ".join(str(k) for k in config.LABEL_K_SENSITIVITY))
+            sensitivity = feature_impact.run_label_k_sensitivity(
+                clean, feature_daily, results, fold_datasets)
+            database.save_table("label_k_sensitivity", sensitivity)
+            sensitivity.to_csv(os.path.join(config.OUTPUT_DIR, "label_k_sensitivity.csv"), index=False)
+        # A normal run still draws the ablation bars if an earlier --ablation run stored them.
+        ablation = database.load_table("group_ablation") if database.has_table("group_ablation") else None
+
+        make_model_plots(curves, runs, model_by_year, by_year, all_daily, fold_datasets,
+                         predictions, importance, projection, ablation)
     finally:
         database.close()
 

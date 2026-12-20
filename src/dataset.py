@@ -96,6 +96,7 @@ class FoldDataset:
     y_test: np.ndarray
     test_dates: np.ndarray         # decision dates of the test points, in order
     test_fwd_returns: np.ndarray   # float64, for the backtest in T8
+    train_fwd_returns: np.ndarray  # float64, only for the T7 representation probes (never an input)
     class_weights: np.ndarray      # (3,) float32, mean 1
     scaler: RobustScaler
     clipped_train_values: int      # how many training values the clip touched
@@ -195,6 +196,7 @@ def build_fold_dataset(feature_daily, fold):
         x_test=x_test, y_test=y_test,
         test_dates=dates[fold.test_positions],
         test_fwd_returns=fwd_returns[fold.test_positions],
+        train_fwd_returns=fwd_returns[fold.train_positions],
         class_weights=class_weights,
         scaler=scaler,
         clipped_train_values=clipped,
