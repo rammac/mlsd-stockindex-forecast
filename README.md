@@ -4,9 +4,16 @@ Run everything with:
 
     conda env create -f environment.yml
     conda activate daps-sp500
-    python main.py
+    python main.py               # about 8 minutes on one CPU core
+    python main.py --ablation    # also the retraining studies, about 10 minutes more
 
-## Layout (data stages T3 and T4, dataset T5, evaluation T6, feature analysis T7)
+The default run trains 60 models (LSTM, transformer, logistic regression x 4
+folds x 5 seeds) on one CPU thread so the results repeat exactly. Each run is
+cut off at 15 minutes (it never gets close: the whole training stage takes
+about 5.5 minutes). `--ablation` adds the T7 group ablation (LSTM retrained
+without each feature group, 3 seeds) and the label k = 0.3 / 0.5 sensitivity.
+
+## Layout (data stages T3 and T4, dataset T5, evaluation T6, feature analysis T7, training T8)
 
 | File | What it does |
 |---|---|
@@ -32,9 +39,15 @@ Run everything with:
 | `src/policy_plots.py` | T6 figures: decision timeline and the utility that defines the label |
 | `src/feature_analysis.py` | T7 Part A, on each fold's training rows only: Spearman correlation matrix, eigenvalues and effective dimension, VIF, mutual information with the label (permutation p-value, seeded) |
 | `src/feature_plots.py` | T7 figures: correlation heatmap by feature group, eigenvalue spectrum, label relevance |
+| `src/models.py` | `LSTMPolicy` (the brief's Linear-LSTM-LSTM-Linear network plus a 3-way policy head), `TransformerPolicy` (matched-size ablation, 283k vs 282k parameters), `LogisticPolicy` (linear baseline on the last day) |
+| `src/training.py` | One training loop for every model: class-weighted cross-entropy, AdamW, seeded batches, early stopping on validation loss, 15-minute cap, determinism check |
+| `src/model_evaluation.py` | Trains all models x folds x seeds, scores the test years with the T6 harness, significance tests against the baselines, streaming vs windowed LSTM check |
+| `src/feature_impact.py` | T7 Part B: grouped permutation importance and time-block occlusion; with `--ablation`, group ablation (with the pre-registered drop rule) and the label k sensitivity |
+| `src/representation.py` | T7 Part C: PCA of the LSTM's last hidden state, ridge probes, activation ranges (input to int8 calibration) |
+| `src/model_plots.py` | T8 figures (training curves, test results, equity curves, confusion matrix) and T7 Parts B/C figures |
 | `data/snapshot/` | Frozen copy of the raw data plus `checksums.json` (committed) |
 | `data/market.db` | Local database, rebuilt by `main.py` (not committed) |
-| `outputs/` | `validation_report.csv`, `dataset_summary.csv`, `baselines_by_year.csv`, `baselines_pooled.csv`, `feature_relevance.csv` and figures, rebuilt by `main.py` (not committed) |
+| `outputs/` | `validation_report.csv`, `dataset_summary.csv`, `baselines_by_year.csv`, `baselines_pooled.csv`, `feature_relevance.csv`, `models_by_year.csv`, `models_pooled.csv`, `model_significance.csv`, figures and `models/` (trained weights), rebuilt by `main.py` (not committed) |
 
 ## Database tables
 
@@ -54,9 +67,18 @@ Run everything with:
 | `feature_correlation` | fold x feature pair: Spearman rank correlation on training rows | feature analysis |
 | `feature_eigen` | fold x principal component: eigenvalue and cumulative share | feature analysis |
 | `feature_relevance` | fold x feature: group, VIF, rank correlation with the scaled forward return, mutual information and p-value | feature analysis |
+| `training_run` | model x fold x seed: best epoch, epochs run, best validation loss, stop reason, seconds | training |
+| `training_curve` | model x fold x seed x epoch: training and validation loss | training |
+| `model_result` | model x position rule x cost x test year: same metrics as `baseline_result`, mean and sd over seeds | model evaluation |
+| `model_prediction` | model x seed x test day: label, action and the 3 logits (audit trail of every decision) | model evaluation |
+| `model_significance` | model x rival: mean macro-F1 difference and permutation p-value over (fold, seed) pairs | model evaluation |
+| `streaming_check` | fold x seed: share of test days where streaming and windowed LSTM decisions agree | model evaluation |
+| `feature_importance` | model x fold x seed x split x unit: loss increase and macro-F1 drop (permutation, occlusion) | feature impact |
+| `representation_stats`, `representation_probe` | fold x seed x layer (activation ranges) and x target (probe R-squared) | representation |
+| `group_ablation`, `label_k_sensitivity` | only after `--ablation`: retrained results per group / k, fold and seed | feature impact |
 | `schema_info` | schema version of the derived tables | `main.py` |
 
-Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall, VIF = Variance Inflation Factor.
+Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall, VIF = Variance Inflation Factor, AdamW = Adam optimiser with decoupled weight decay, PCA = Principal Component Analysis.
 
 ## Data
 

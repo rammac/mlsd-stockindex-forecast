@@ -137,7 +137,7 @@ def build_feature_table(clean):
     return features
 
 
-def add_labels(features, clean):
+def add_labels(features, clean, label_k=config.LABEL_K):
     """
     Add fwd_return and label to the feature table (decisions D1 and D2).
 
@@ -152,6 +152,8 @@ def add_labels(features, clean):
     fwd_return is kept in the table for the backtest in T8. It is never a
     model input (it is in the future).
     The last two days have no open(t+2) inside our data, so they get no label.
+    label_k defaults to config.LABEL_K; T8's sensitivity study (--ablation)
+    rebuilds the labels with 0.3 and 0.5.
     """
     log_open = np.log(clean["gspc_open"].to_numpy(dtype="float64"))
     count = len(log_open)
@@ -159,7 +161,7 @@ def add_labels(features, clean):
     fwd_return = np.full(count, np.nan)
     fwd_return[:count - 2] = log_open[2:] - log_open[1:count - 1]
 
-    threshold = config.LABEL_K * features["sigma"].to_numpy()
+    threshold = label_k * features["sigma"].to_numpy()
 
     label = np.full(count, NO_LABEL, dtype="int64")
     has_label = ~np.isnan(fwd_return) & ~np.isnan(threshold)

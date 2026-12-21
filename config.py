@@ -70,7 +70,7 @@ SERIES = [
 # Validation and cleaning rules (T4). All fixed constants chosen from domain
 # knowledge, never computed from the data.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 5               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result, 5: T7 feature tables)
+SCHEMA_VERSION = 6               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result, 5: T7 feature tables, 6: T8 model tables)
 
 # Expected NYSE trading days per year (2025 includes the 9 Jan closure
 # for President Carter's funeral).
@@ -164,6 +164,53 @@ BOOTSTRAP_RESAMPLES = 2000
 PERMUTATIONS = 10000                    # sign flips in the paired permutation test
 
 # ---------------------------------------------------------------------------
+# Training (T8). Design doc T8, decisions D1-D8. Every value is fixed before
+# training; none is chosen by looking at a test year.
+# ---------------------------------------------------------------------------
+HIDDEN_SIZE = 128                # every layer of the fixed architecture is 128 wide
+DROPOUT = 0.2                    # between layers, training only
+
+# Models trained in the default run, in the order they appear in tables.
+#   lstm        : the brief's network (main model)
+#   transformer : matched-size ablation (about the same parameter count)
+#   logistic    : linear baseline on the last day's 9 features
+MODEL_NAMES = ["lstm", "transformer", "logistic"]
+
+# Optimiser: AdamW = Adam with decoupled weight decay (D2, fixed settings).
+# The logistic baseline gets a larger step: it is one linear layer (a convex
+# problem), and at 3e-4 it was still improving when it hit MAX_EPOCHS, i.e. it
+# had not finished training. 1e-2 converges in a few epochs; checked on
+# validation loss only (mean 1.084 vs 1.101 over folds).
+LEARNING_RATES = {"lstm": 3e-4, "transformer": 3e-4, "logistic": 1e-2}
+WEIGHT_DECAY = 1e-2
+GRADIENT_CLIP_NORM = 1.0         # largest allowed size of the gradient vector
+
+# Stopping (D3): early stopping on class-weighted validation cross-entropy.
+MAX_EPOCHS = 100
+PATIENCE_EPOCHS = 10             # stop after this many epochs without improvement
+MIN_IMPROVEMENT = 1e-4           # smaller drops in validation loss do not count
+MAX_TRAINING_SECONDS = 15 * 60   # brief: training must be cut off after 15 minutes
+
+# Determinism (D4): one CPU thread, so results repeat exactly on any machine.
+TORCH_THREADS = 1
+
+# Extra retraining studies, only with `python main.py --ablation` (D8).
+ABLATION_SEEDS = [0, 1, 2]
+LABEL_K_SENSITIVITY = [0.3, 0.5]
+
+# Feature impact (T7 Part B, decisions D4 and D5).
+PERMUTATION_REPEATS = 10         # shuffles per feature group, fold and seed
+OCCLUSION_BLOCKS = {             # blocks of the 20-day window, as lags (1 = today)
+    "lags 1-5": (1, 5),
+    "lags 6-10": (6, 10),
+    "lags 11-20": (11, 20),
+}
+
+# Representation (T7 Part C, decision D6).
+SATURATION_LEVEL = 0.95          # |h| above this counts as a saturated tanh output
+RIDGE_PENALTY = 1.0              # ridge regression penalty for the linear probes
+
+# ---------------------------------------------------------------------------
 # Network behaviour
 # ---------------------------------------------------------------------------
 REQUEST_TIMEOUT_SECONDS = 15
@@ -180,3 +227,4 @@ SNAPSHOT_DIR = os.path.join(DATA_DIR, "snapshot")        # frozen copy (committe
 CHECKSUM_FILE = os.path.join(SNAPSHOT_DIR, "checksums.json")
 OUTPUT_DIR = os.path.join(ROOT_DIR, "outputs")              # reports and figures (not committed)
 FIGURE_DIR = os.path.join(OUTPUT_DIR, "figures")
+MODEL_DIR = os.path.join(OUTPUT_DIR, "models")                # trained weights (not committed)
