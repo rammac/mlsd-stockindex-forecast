@@ -70,7 +70,7 @@ SERIES = [
 # Validation and cleaning rules (T4). All fixed constants chosen from domain
 # knowledge, never computed from the data.
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = 6               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result, 5: T7 feature tables, 6: T8 model tables)
+SCHEMA_VERSION = 7               # bump when a derived table changes shape (3: T5 tables, 4: T6 baseline_result, 5: T7 feature tables, 6: T8 model tables, 7: inference tables)
 
 # Expected NYSE trading days per year (2025 includes the 9 Jan closure
 # for President Carter's funeral).

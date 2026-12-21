@@ -3,3 +3,6 @@ data/market.db
 __pycache__/
 *.pyc
 outputs/
+
+# C++ build output of the optional inference bench (extension/)
+extension/build/
