@@ -129,7 +129,8 @@ DERIVED_TABLES = ["daily_aligned", "clean_daily",
                   "baseline_result", "training_run", "training_curve", "model_result",
                   "model_significance", "model_prediction", "streaming_check",
                   "feature_importance", "representation_stats", "representation_probe",
-                  "group_ablation", "label_k_sensitivity"]
+                  "group_ablation", "label_k_sensitivity",
+                  "inference_parity", "inference_int8", "inference_latency"]
 
 
 def now_utc():

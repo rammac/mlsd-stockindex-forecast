@@ -44,6 +44,8 @@ without each feature group, 3 seeds) and the label k = 0.3 / 0.5 sensitivity.
 | `src/model_evaluation.py` | Trains all models x folds x seeds, scores the test years with the T6 harness, significance tests against the baselines, streaming vs windowed LSTM check |
 | `src/feature_impact.py` | T7 Part B: grouped permutation importance and time-block occlusion; with `--ablation`, group ablation (with the pre-registered drop rule) and the label k sensitivity |
 | `src/representation.py` | T7 Part C: PCA of the LSTM's last hidden state, ridge probes, activation ranges (input to int8 calibration) |
+| `src/inference.py` | Inference checks (Python): NumPy streaming LSTM checked against PyTorch on every test day, int8 decisions vs fp32, latency per decision, export of the models for the C++ extension, reading committed C++ results |
+| `extension/` | Optional C++ inference bench (Eigen fp32 and int8), run by hand, never by `main.py`. See `extension/README.md` |
 | `src/model_plots.py` | T8 figures (training curves, test results, equity curves, confusion matrix) and T7 Parts B/C figures |
 | `data/snapshot/` | Frozen copy of the raw data plus `checksums.json` (committed) |
 | `data/market.db` | Local database, rebuilt by `main.py` (not committed) |
@@ -75,10 +77,11 @@ without each feature group, 3 seeds) and the label k = 0.3 / 0.5 sensitivity.
 | `streaming_check` | fold x seed: share of test days where streaming and windowed LSTM decisions agree | model evaluation |
 | `feature_importance` | model x fold x seed x split x unit: loss increase and macro-F1 drop (permutation, occlusion) | feature impact |
 | `representation_stats`, `representation_probe` | fold x seed x layer (activation ranges) and x target (probe R-squared) | representation |
+| `inference_parity`, `inference_int8`, `inference_latency` | LSTM run: NumPy vs PyTorch logit gap; fold x seed int8 vs fp32 decisions; latency per implementation | inference |
 | `group_ablation`, `label_k_sensitivity` | only after `--ablation`: retrained results per group / k, fold and seed | feature impact |
 | `schema_info` | schema version of the derived tables | `main.py` |
 
-Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall, VIF = Variance Inflation Factor, AdamW = Adam optimiser with decoupled weight decay, PCA = Principal Component Analysis.
+Abbreviations: EWMA = Exponentially Weighted Moving Average, IQR = Interquartile Range, VIX = Cboe Volatility Index, LSTM = Long Short-Term Memory, bp = basis point (0.01%), F1 = harmonic mean of precision and recall, VIF = Variance Inflation Factor, AdamW = Adam optimiser with decoupled weight decay, PCA = Principal Component Analysis, fp32 / int8 = 32-bit float / 8-bit integer.
 
 ## Data
 

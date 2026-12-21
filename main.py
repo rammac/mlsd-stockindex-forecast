@@ -26,6 +26,9 @@ Stages implemented so far:
        on the test years by the T6 harness, significance
    10. Feature impact and learned representation (T7,      -> src/feature_impact.py,
        Parts B and C); --ablation retraining studies          src/representation.py
+   11. Inference checks: NumPy streaming == PyTorch, int8   -> src/inference.py
+       decisions, Python latency, weight export for the
+       optional C++ extension (extension/, never run here)
        plus T8 and T7 plots                                -> src/model_plots.py
 """
 
@@ -40,7 +43,7 @@ import numpy as np
 import torch
 
 import config
-from src import data_validation, evaluation, feature_impact, model_evaluation, snapshot
+from src import data_validation, evaluation, feature_impact, inference, model_evaluation, snapshot
 from src.acquisition import DataAcquirer
 from src.alignment import build_daily_aligned
 from src.cleaning import build_clean_daily
@@ -51,7 +54,7 @@ from src.eda_plots import make_all_plots
 from src.feature_analysis import run_feature_analysis
 from src.feature_plots import make_feature_plots
 from src.features import build_feature_daily
-from src.model_plots import make_model_plots
+from src.model_plots import make_model_plots, plot_inference
 from src.policy_plots import make_policy_plots
 from src.representation import run_representation
 from src.splits import check_no_overlap, fold_summary, make_walk_forward_folds
@@ -236,6 +239,21 @@ def main():
 
         make_model_plots(curves, runs, model_by_year, by_year, all_daily, fold_datasets,
                          predictions, importance, projection, ablation)
+
+        # Stage 11: inference checks (T8, D9). Python only; the C++ numbers come
+        # from results committed under extension/results/, never compiled here.
+        logging.info("Inference checks (LSTM, streaming one day at a time)")
+        parity, int8_check, python_latency = inference.run_inference_checks(
+            results, fold_datasets, config.SEEDS)
+        database.save_table("inference_parity", parity)
+        database.save_table("inference_int8", int8_check)
+        database.save_table("inference_latency", python_latency)
+        int8_check.to_csv(os.path.join(config.OUTPUT_DIR, "inference_int8.csv"), index=False)
+        python_latency.to_csv(os.path.join(config.OUTPUT_DIR, "inference_latency_python.csv"), index=False)
+        cpp_latency, sweep, machines = inference.read_extension_results()
+        if cpp_latency is not None:
+            cpp_latency.to_csv(os.path.join(config.OUTPUT_DIR, "inference_latency_cpp.csv"), index=False)
+        plot_inference(python_latency, cpp_latency, sweep, machines)
     finally:
         database.close()
 
