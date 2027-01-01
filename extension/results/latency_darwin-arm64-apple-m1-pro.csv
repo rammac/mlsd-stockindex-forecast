@@ -1,0 +1,17 @@
+implementation,precision,mode,p50_us,p99_us,weight_bytes,agreement_with_numpy,max_logit_gap,agreement_with_fp32,peak_memory_kb,machine,fold
+C++,fp32,streaming (1 day),19.291,25.458,1125388,1.0000,1.19e-07,1.0000,5520,darwin-arm64-apple-m1-pro,1
+C++,fp32,windowed (20 days),385.250,404.084,1125388,1.0000,1.19e-07,1.0000,5520,darwin-arm64-apple-m1-pro,1
+C++,int8,streaming (1 day),11.250,11.416,290328,1.0000,2.38e-07,1.0000,5520,darwin-arm64-apple-m1-pro,1
+C++,int8,windowed (20 days),224.875,239.416,290328,1.0000,2.38e-07,1.0000,5520,darwin-arm64-apple-m1-pro,1
+C++,fp32,streaming (1 day),19.459,20.125,1125388,1.0000,3.58e-07,1.0000,5488,darwin-arm64-apple-m1-pro,2
+C++,fp32,windowed (20 days),389.084,406.750,1125388,1.0000,3.58e-07,1.0000,5488,darwin-arm64-apple-m1-pro,2
+C++,int8,streaming (1 day),11.292,11.500,290328,1.0000,5.96e-07,0.9960,5488,darwin-arm64-apple-m1-pro,2
+C++,int8,windowed (20 days),226.042,241.292,290328,1.0000,5.96e-07,0.9960,5488,darwin-arm64-apple-m1-pro,2
+C++,fp32,streaming (1 day),19.292,19.917,1125388,1.0000,5.96e-08,1.0000,5504,darwin-arm64-apple-m1-pro,3
+C++,fp32,windowed (20 days),385.500,406.750,1125388,1.0000,5.96e-08,1.0000,5504,darwin-arm64-apple-m1-pro,3
+C++,int8,streaming (1 day),11.291,11.458,290328,1.0000,3.42e-04,1.0000,5504,darwin-arm64-apple-m1-pro,3
+C++,int8,windowed (20 days),225.875,238.000,290328,1.0000,3.42e-04,1.0000,5504,darwin-arm64-apple-m1-pro,3
+C++,fp32,streaming (1 day),19.292,19.958,1125388,1.0000,1.19e-07,1.0000,5504,darwin-arm64-apple-m1-pro,4
+C++,fp32,windowed (20 days),385.583,411.042,1125388,1.0000,1.19e-07,1.0000,5504,darwin-arm64-apple-m1-pro,4
+C++,int8,streaming (1 day),11.250,11.458,290328,1.0000,1.49e-07,1.0000,5504,darwin-arm64-apple-m1-pro,4
+C++,int8,windowed (20 days),225.375,239.708,290328,1.0000,1.49e-07,1.0000,5504,darwin-arm64-apple-m1-pro,4
