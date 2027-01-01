@@ -14,6 +14,9 @@ Figures for T8 (training and evaluation) and T7 Parts B and C, saved as PNG.
                                  plus time-block occlusion
   F7.5  plot_representation    : 2-D PCA of the LSTM's last hidden state,
                                  coloured by VIX regime and by true label
+  F8.5  plot_inference         : latency per decision (Python from this run,
+                                 C++ from committed extension results) and the
+                                 cache sweep (only once C++ results exist)
 """
 
 import logging
@@ -235,3 +238,71 @@ def make_model_plots(curves, runs, model_by_year, baseline_by_year, daily_return
     plot_confusion(predictions)
     plot_feature_impact(importance, ablation)
     plot_representation(projection)
+
+
+def short_machine_name(machine, machines):
+    """'Darwin arm64' style label from the machine details, or the raw name."""
+    info = (machines or {}).get(machine)
+    if not info:
+        return machine
+    system = {"Darwin": "macOS"}.get(info["system"], info["system"])
+    return "%s %s" % (system, info["architecture"])
+
+
+def plot_inference(python_latency, cpp_latency=None, sweep=None, machines=None):
+    """
+    F8.5. Left: median latency per decision, log scale, streaming vs windowed.
+    Right (when C++ results exist): time per multiply-add against weight size,
+    with each machine's L2 cache size marked. Where a line turns upward, the
+    weights no longer fit in cache and memory traffic sets the speed.
+    """
+    rows = [("%s fp32" % r["implementation"], r["mode"], r["p50_us"], "this run")
+            for _, r in python_latency.iterrows()]
+    if cpp_latency is not None:
+        last_fold = cpp_latency[cpp_latency["fold"] == cpp_latency["fold"].max()]
+        for _, r in last_fold.iterrows():
+            rows.append(("C++ %s" % r["precision"], r["mode"], float(r["p50_us"]),
+                         short_machine_name(r["machine"], machines)))
+
+    has_sweep = sweep is not None and len(sweep) > 0
+    figure, axes = plt.subplots(1, 2 if has_sweep else 1, figsize=(12 if has_sweep else 7, 3.8))
+    left = axes[0] if has_sweep else axes
+    streaming_rows = [row for row in rows if "streaming" in row[1]]
+    labels = ["%s\n%s" % (name, machine) for name, mode, value, machine in streaming_rows]
+    streaming = [value for name, mode, value, machine in streaming_rows]
+    windowed = [value for name, mode, value, machine in rows if "windowed" in mode]
+    positions = np.arange(len(streaming))
+    left.bar(positions - 0.2, streaming, width=0.4, color=BLUE, label="streaming (1 new day)")
+    left.bar(positions + 0.2, windowed, width=0.4, color=LIGHT_GREY, label="windowed (re-read 20 days)")
+    left.set_yscale("log")
+    left.set_xticks(positions)
+    left.set_xticklabels(labels, fontsize=7, color=MUTED)
+    left.set_ylabel("median latency per decision (microseconds)", color=TEXT, fontsize=9)
+    left.set_title("Latency per decision, LSTM fold 4", color=TEXT, fontsize=10, loc="left")
+    left.legend(frameon=False, fontsize=7, labelcolor=MUTED)
+    style_axis(left)
+
+    if has_sweep:
+        right = axes[1]
+        shades = [BLUE, ORANGE, AQUA, MUTED]
+        for colour, (machine, rows_of_machine) in zip(shades, sweep.groupby("machine")):
+            rows_of_machine = rows_of_machine.sort_values("hidden")
+            macs = rows_of_machine["macs_per_step"].astype(float)
+            for precision, style in [("fp32", "-"), ("int8", "--")]:
+                right.plot(rows_of_machine[precision + "_bytes"].astype(float) / 1024,
+                           1000 * rows_of_machine[precision + "_p50_us"].astype(float) / macs,
+                           color=colour, linestyle=style, marker="o", markersize=4,
+                           label="%s, %s" % (precision, short_machine_name(machine, machines)))
+            info = (machines or {}).get(machine, {})
+            if info.get("l2_bytes"):
+                right.axvline(info["l2_bytes"] / 1024, color=colour, linestyle=":", linewidth=1)
+                right.text(info["l2_bytes"] / 1024, 0.97, " L2", transform=right.get_xaxis_transform(),
+                           color=colour, fontsize=7, va="top")
+        right.set_xscale("log")
+        right.set_xlabel("weight memory (KB, log scale); dotted line = L2 cache", color=TEXT, fontsize=9)
+        right.set_ylabel("nanoseconds per multiply-add", color=TEXT, fontsize=9)
+        right.set_title("Cache sweep: hidden size 32 to 1024 (128 = our model)",
+                        color=TEXT, fontsize=10, loc="left")
+        right.legend(frameon=False, fontsize=7, labelcolor=MUTED)
+        style_axis(right)
+    return save_figure(figure, "t8_f5_inference.png")
