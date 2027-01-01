@@ -1,0 +1,11 @@
+{
+  "system": "Darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "l1d_bytes": 131072,
+  "l2_bytes": 12582912,
+  "machine": "darwin-arm64-apple-m1-pro",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "flags": "-std=c++17 -O3 -mcpu=native -DNDEBUG",
+  "eigen": "/opt/homebrew/include/eigen3"
+}

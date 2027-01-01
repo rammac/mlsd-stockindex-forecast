@@ -255,6 +255,11 @@ def plot_inference(python_latency, cpp_latency=None, sweep=None, machines=None):
     Right (when C++ results exist): time per multiply-add against weight size,
     with each machine's L2 cache size marked. Where a line turns upward, the
     weights no longer fit in cache and memory traffic sets the speed.
+    Note: the gap between fp32 and int8 *before* that point is not a cache
+    effect. On the M1 Pro int8 is already 1.7x faster at hidden 128, where
+    the fp32 weights (1.1 MB) fit easily in the 12 MB L2; on the x86 test
+    machine the two were equal there. Cache fit only explains the extra gain
+    once fp32 leaves L2.
     """
     rows = [("%s fp32" % r["implementation"], r["mode"], r["p50_us"], "this run")
             for _, r in python_latency.iterrows()]
